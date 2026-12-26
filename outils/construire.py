@@ -14,7 +14,8 @@ Format 2 (petit-boutiste) :
             8 anglais, 16 quartier ou rue, 32 adresse, 64 téléphone, 128 site) ; puis les textes présents, lieu par lieu : u8 longueur + UTF-8.
             Positions en 1/8192 de degré dans la case.
 """
-import argparse, collections, hashlib, json, math, re, struct, sys, unicodedata, zlib
+import argparse, collections, hashlib, itertools, json, math, re, shutil, struct, subprocess, sys, unicodedata, zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 COLONNES = "type id lat lon name name:ar name:fr name:en addr:street addr:suburb addr:city building access disused abandoned amenity office religion shop historic landuse addr:housenumber phone contact:phone website contact:website".split()
@@ -209,12 +210,23 @@ def sans_doublons(lieux, complement, compte):
     return gardes
 
 
+def serrer(brut):
+    """« deflate » brut, au plus court : « pigz -11 » (zopfli) s'il est installé gagne 7 %, sans rien changer pour qui lit."""
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+    bloc = c.compress(brut) + c.flush()
+    if shutil.which("pigz"):
+        petit = subprocess.run(["pigz", "-11", "-n", "-c", "-p", "1"], input=brut, stdout=subprocess.PIPE, check=True).stdout[10:-8]
+        if len(petit) < len(bloc) and zlib.decompress(petit, -15) == brut:
+            return petit
+    return bloc
+
+
 def ecrire(lieux, date):
     cases = collections.defaultdict(list)
     for (lat, lon), textes in lieux:
         la, lo = min(89, math.floor(lat)), math.floor(lon)
         cases[(la + 90) * 360 + lo + 180].append((min(PAS - 1, round((lat - la) * PAS)), min(PAS - 1, round((lon - lo) * PAS)), textes))
-    blocs, index, debut = [], [], 0
+    blocs, index = [], []
     for cle in sorted(cases):
         rangs = sorted(cases[cle])
         ecarts, avant = bytearray(), 0
@@ -226,9 +238,11 @@ def ecrire(lieux, date):
         brut = struct.pack("<H", len(rangs)) + ecarts + bytes(lo & 255 for _, lo, _ in rangs) + bytes(lo >> 8 for _, lo, _ in rangs)
         brut += bytes(sum(1 << i for i, t in enumerate(textes[:8]) if t) for _, _, textes in rangs)
         brut += b"".join(bytes([len(t.encode())]) + t.encode() for _, _, textes in rangs for t in textes if t)
-        c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
-        bloc = c.compress(brut) + c.flush()
-        index.append((cle, debut)); blocs.append(bloc); debut += len(bloc)
+        index.append(cle); blocs.append(brut)
+    with ThreadPoolExecutor() as ouvriers:
+        blocs = list(ouvriers.map(serrer, blocs))
+    debuts = list(itertools.accumulate(map(len, blocs), initial=0))
+    index, debut = list(zip(index, debuts)), debuts[-1]
     d = date.encode()
     tete = b"RMSQ" + struct.pack("<HHI", 2, len(index), len(lieux)) + bytes([len(d)]) + d
     return tete + b"".join(struct.pack("<HI", k, o) for k, o in index) + struct.pack("<I", debut) + b"".join(blocs)
