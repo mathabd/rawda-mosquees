@@ -1,7 +1,7 @@
 name: Liste des mosquées
 on:
   schedule:
-    - cron: "17 3 3 * *"   # le 3 de chaque mois
+    - cron: "17 3 3-6 * *"   # au début du mois ; les jours suivants ne servent que si le premier a échoué
   workflow_dispatch:
 permissions:
   contents: write
@@ -9,22 +9,45 @@ concurrency: liste
 jobs:
   liste:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.13" }
       - run: pip install -q duckdb==1.4.*
-      - name: Lire les deux sources
+      - id: utile
         run: |
-          python outils/overture.py overture.tsv & o=$!
-          bash outils/osm.sh osm
-          wait $o
-      - name: Construire et contrôler
-        run: python outils/construire.py --osm osm --overture overture.tsv --sortie v2 --date "$(date -u +%F)"
+          if [ "${{ github.event_name }}" = schedule ] && grep -q "\"date\": \"$(date -u +%Y-%m)" v2/mosques.json; then echo "oui=non" >> "$GITHUB_OUTPUT"; else echo "oui=oui" >> "$GITHUB_OUTPUT"; fi
+      # Relancer un essai manqué reprend ce qui est déjà lu.
+      - uses: actions/cache/restore@v4
+        if: steps.utile.outputs.oui == 'oui'
+        with:
+          path: |
+            osm
+            overture.tsv
+          key: lecture-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lecture-${{ github.run_id }}-
+      - name: Lire Overture Maps
+        if: steps.utile.outputs.oui == 'oui'
+        run: "[ -s overture.tsv ] || python outils/overture.py overture.tsv"
       - uses: actions/upload-artifact@v4
-        with: { name: lecture, path: "overture.tsv", retention-days: 7 }
+        if: steps.utile.outputs.oui == 'oui'
+        with: { name: "overture-${{ github.run_attempt }}", path: overture.tsv, retention-days: 7 }
+      - name: Lire OpenStreetMap
+        if: steps.utile.outputs.oui == 'oui'
+        run: bash outils/osm.sh osm
+      - uses: actions/cache/save@v4
+        if: always() && steps.utile.outputs.oui == 'oui'
+        with:
+          path: |
+            osm
+            overture.tsv
+          key: lecture-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Construire et contrôler
+        if: steps.utile.outputs.oui == 'oui'
+        run: python outils/construire.py --osm osm --overture overture.tsv --sortie v2 --date "$(date -u +%F)"
       - name: Publier
+        if: steps.utile.outputs.oui == 'oui'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
