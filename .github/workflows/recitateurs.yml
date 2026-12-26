@@ -1,0 +1,14 @@
+name: Récitateurs
+on:
+  schedule:
+    - cron: "41 5 * * 1"   # chaque lundi matin
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recitateurs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 outils/recitateurs.py recitateurs/adresses.tsv

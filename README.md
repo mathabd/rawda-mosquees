@@ -10,6 +10,11 @@ Liste mondiale des mosquées, lisible sans Internet par l'application Rawda (ر�
 
 La liste est incomplète et peut contenir des erreurs : ouverture et horaires sont à vérifier auprès de la mosquée.
 
+## Récitateurs
+
+Chaque lundi, `outils/recitateurs.py` vérifie que les récitateurs proposés par Rawda répondent encore : trois fichiers chacun, 1 Ko par fichier
+(`recitateurs/adresses.tsv`). Aucun son n'est copié ici ; les récitations appartiennent à leurs auteurs et restent chez leurs éditeurs.
+
 ## Sources et licence
 
 - © les contributeurs d'[OpenStreetMap](https://www.openstreetmap.org/copyright), Open Database License (ODbL) 1.0 ;
