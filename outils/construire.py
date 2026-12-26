@@ -90,7 +90,7 @@ def site(texte):
     """Une adresse web ordinaire ; ni collecte d'argent, ni adresse trop longue."""
     t = (texte or "").split(";")[0].strip()
     t = t if re.match(r"https?://", t, re.I) else "https://" + t if re.match(r"[\w-]+(\.[\w-]+)+(/|$)", t) else ""
-    return "" if not t or len(t.encode()) > 120 or re.search(r"[\s<>\"'\\]|@|cotizup|leetchi|gofundme|helloasso|launchgood|paypal|donat|bit\.ly|tinyurl", t, re.I) else t
+    return "" if not t or len(t.encode()) > 120 or re.search(r"[\s<>\"'\\]|@|cotizup|leetchi|gofundme|helloasso|launchgood|paypal|donat|bit\.ly|tinyurl|list-manage|/click", t, re.I) else t
 
 
 def lire(dossier, compte):
