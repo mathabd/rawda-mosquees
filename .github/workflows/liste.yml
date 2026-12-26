@@ -1,0 +1,31 @@
+name: Liste des mosquées
+on:
+  schedule:
+    - cron: "17 3 3 * *"   # le 3 de chaque mois
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: liste
+jobs:
+  liste:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      - run: pip install -q duckdb==1.4.*
+      - name: Lire les deux sources
+        run: |
+          python outils/overture.py overture.tsv & o=$!
+          bash outils/osm.sh osm
+          wait $o
+      - name: Construire et contrôler
+        run: python outils/construire.py --osm osm --overture overture.tsv --sortie v2 --date "$(date -u +%F)"
+      - uses: actions/upload-artifact@v4
+        with: { name: lecture, path: "overture.tsv", retention-days: 7 }
+      - name: Publier
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v2 && git commit -m "Liste du $(date -u +%F)" && git push
